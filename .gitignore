@@ -1,0 +1,4 @@
+/.data/
+/docs/superpowers/
+/node_modules/
+*.log

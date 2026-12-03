@@ -1,0 +1,623 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>团队群聊</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --surface: #fff; --canvas: #f5f6fa; --panel: #fafaff; --text: #1e2030;
+      --muted: #656a81; --line: #e7e8f0; --accent: #5145c6; --strong: #4134ad;
+      --tint: #eeecff; --on-accent: #fff; --success: #217a59; --danger: #a03046;
+      font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        color-scheme: dark;
+        --surface: #1d1e27; --canvas: #171821; --panel: #222330; --text: #eeeef7;
+        --muted: #a9adc3; --line: #343647; --accent: #7867ec; --strong: #a698ff;
+        --tint: #30304e; --on-accent: #fff; --success: #7dd8b1; --danger: #ff9caf;
+      }
+    }
+    *, *::before, *::after { box-sizing: border-box; }
+    body { margin: 0; color: var(--text); background: var(--canvas); }
+    button, input, textarea, select { font: inherit; }
+    button { cursor: pointer; }
+    button:disabled { cursor: default; opacity: .55; }
+    button, input, textarea, select { outline-offset: 3px; }
+    :focus-visible { outline: 2px solid var(--strong); }
+    [hidden] { display: none !important; }
+    .app { display: flex; flex-direction: column; margin: auto; max-width: 1480px; min-height: 100dvh; padding: 22px 24px 24px; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 0 2px 18px; }
+    .brand { display: flex; align-items: center; min-width: 0; gap: 12px; }
+    .brand-mark, .empty-mark { display: grid; flex: none; place-items: center; border-radius: 12px; background: var(--tint); color: var(--strong); }
+    .brand-mark { width: 42px; height: 42px; font-weight: 750; }
+    .brand p, .subtext { color: var(--muted); margin: 4px 0 0; font-size: 13px; line-height: 1.5; }
+    h1, h2, h3, p { margin: 0; }
+    h1 { font-size: 20px; line-height: 1.25; font-weight: 700; overflow-wrap: anywhere; }
+    h2 { font-size: 16px; font-weight: 680; }
+    h3 { font-size: 17px; font-weight: 680; }
+    .button { display: inline-flex; align-items: center; justify-content: center; flex: none; padding: 9px 13px; gap: 6px; min-height: 38px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); font-size: 13px; font-weight: 650; }
+    .button:hover:not(:disabled) { border-color: var(--strong); color: var(--strong); }
+    .primary { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
+    .primary:hover:not(:disabled) { background: var(--strong); color: var(--on-accent); }
+    .shell { display: grid; flex: 1; grid-template-columns: minmax(0, 1fr) minmax(220px, 285px); border: 1px solid var(--line); border-radius: 15px; background: var(--surface); overflow: hidden; height: clamp(410px, calc(100dvh - 115px), 1050px); }
+    .conversation { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+    .conversation-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 18px 22px; border-bottom: 1px solid var(--line); }
+    .status { display: inline-flex; align-items: center; gap: 6px; flex: none; max-width: 100%; color: var(--muted); font-size: 12px; }
+    .status::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+    .status[data-state="ready"] { color: var(--success); }
+    .status[data-state="busy"] { color: var(--strong); }
+    .feed { flex: 1; overflow: auto; min-height: 0; padding: 21px 22px; }
+    .feed:has(.empty + .messages:empty) { display: grid; place-items: center; }
+    .empty { display: grid; justify-items: center; gap: 10px; text-align: center; max-width: 380px; padding: 24px 0; }
+    .empty-mark { width: 52px; height: 52px; margin-bottom: 4px; font-family: "Courier New", monospace; font-size: 21px; font-weight: 750; }
+    .empty p { font-size: 14px; color: var(--muted); line-height: 1.65; }
+    .empty .actions { justify-content: center; margin-top: 5px; }
+    .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+    .messages { display: grid; gap: 16px; }
+    .messages:empty { display: none; }
+    .message { display: grid; grid-template-columns: 33px minmax(0, 1fr); align-items: start; gap: 10px; }
+    .avatar { display: grid; place-items: center; flex: none; border-radius: 9px; width: 33px; height: 33px; background: var(--tint); color: var(--strong); font-size: 12px; font-weight: 750; }
+    .message-header { display: flex; align-items: baseline; flex-wrap: wrap; gap: 8px; margin: 0 0 4px; }
+    .message[data-kind="user"] { grid-template-columns: minmax(0, 1fr) 33px; }
+    .message[data-kind="user"] > .avatar { grid-column: 2; grid-row: 1; }
+    .message[data-kind="user"] > div { grid-column: 1; grid-row: 1; text-align: right; }
+    .message[data-kind="user"] .message-header { justify-content: flex-end; }
+    .author { font-size: 13px; font-weight: 700; overflow-wrap: anywhere; }
+    time { color: var(--muted); font-size: 11px; }
+    .message-text { font-size: 14px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .message[data-kind="system"] .message-text { color: var(--muted); }
+    .message[data-kind="error"] .message-text { color: var(--danger); }
+    .composer { display: grid; gap: 8px; padding: 13px 22px 16px; border-top: 1px solid var(--line); }
+    .composer-controls { display: flex; align-items: end; gap: 8px; }
+    .recipient { display: flex; align-items: center; gap: 6px; width: max-content; max-width: 100%; color: var(--muted); font-size: 12px; }
+    .recipient select { max-width: min(280px, 62vw); }
+    .writer-recovery { display: grid; gap: 8px; max-height: 170px; overflow: auto; padding: 8px 10px; border-radius: 8px; background: var(--tint); font-size: 13px; line-height: 1.5; }
+    .writer-recovery-row { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
+    .writer-recovery-row span { flex: 1 1 165px; min-width: 0; overflow-wrap: anywhere; }
+    .composer .writer-recovery .button { min-height: 34px; padding: 5px 10px; }
+    input[type="text"], select, textarea { color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; }
+    input[type="text"], select { padding: 7px 9px; }
+    textarea { display: block; min-height: 44px; max-height: 160px; width: 100%; padding: 10px; resize: vertical; font-size: 14px; line-height: 1.45; }
+    textarea::placeholder { color: var(--muted); }
+    .composer .button { min-height: 44px; }
+    .error { margin: 0; color: var(--danger); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
+    .sidebar { overflow: auto; padding: 18px 15px; border-left: 1px solid var(--line); background: var(--panel); }
+    .sidebar-heading { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin: 0 4px 13px; }
+    .count { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+    .member-list { display: grid; gap: 5px; list-style: none; margin: 0; padding: 0; }
+    .member { display: flex; align-items: center; gap: 9px; min-width: 0; padding: 8px 4px; }
+    .member-details { min-width: 0; flex: 1; }
+    .member-name { font-size: 13px; font-weight: 680; overflow-wrap: anywhere; }
+    .member-role { display: inline-block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+    .member[data-role="leader"] .member-role { color: var(--strong); font-weight: 650; }
+    .member-thinking { display: inline-flex; align-items: center; gap: 4px; margin-inline-start: 6px; color: var(--strong); font-size: 12px; white-space: nowrap; }
+    .member-thinking::before { content: ""; width: 6px; height: 6px; flex: none; border-radius: 50%; background: currentColor; }
+    .screen-reader { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; }
+    .mention { min-height: 30px; padding: 4px 7px; }
+    .sidebar > .subtext { margin: 2px 4px; }
+    dialog { width: min(560px, calc(100vw - 24px)); max-height: min(650px, calc(100dvh - 24px)); border: 1px solid var(--line); border-radius: 15px; padding: 0; color: var(--text); background: var(--surface); }
+    dialog::backdrop { background: rgb(16 18 34 / .42); }
+    .settings { padding: 20px; display: grid; gap: 15px; }
+    .dialog-header { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
+    .dialog-header .button { padding: 4px 9px; min-height: 31px; font-size: 15px; }
+    .field { display: grid; gap: 6px; font-size: 13px; font-weight: 650; }
+    .thread-list { max-height: 245px; overflow: auto; border: 1px solid var(--line); border-radius: 9px; }
+    .thread-list:empty { display: none; }
+    .thread { display: flex; min-height: 45px; align-items: center; padding: 7px 9px; gap: 8px; font-size: 13px; }
+    .thread + .thread { border-top: 1px solid var(--line); }
+    .thread label { display: flex; flex: 1; min-width: 0; gap: 6px; align-items: center; overflow-wrap: anywhere; cursor: pointer; }
+    input[type="checkbox"], input[type="radio"] { accent-color: var(--accent); }
+    .thread label:last-child { flex: none; min-width: 58px; color: var(--muted); font-size: 12px; }
+    .settings-footer { display: flex; align-items: center; justify-content: end; flex-wrap: wrap; gap: 8px; }
+    @media (max-width: 690px) {
+      .app { padding: 10px; }
+      .topbar { margin: 2px 2px 10px; }
+      .shell { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); height: max(500px, calc(100dvh - 74px)); }
+      .sidebar { grid-row: 1; border-left: 0; border-bottom: 1px solid var(--line); padding: 9px 12px; max-height: 123px; }
+      .sidebar-heading { margin: 0 0 5px; }
+      .member-list { display: flex; overflow: auto; }
+      .member { min-width: 145px; }
+      .conversation-header, .feed, .composer { padding-left: 12px; padding-right: 12px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">群</span>
+        <div><h1 id="room-title">团队群聊</h1><p id="room-description">Codex 对话协作</p></div>
+      </div>
+      <div class="actions">
+        <button class="button" id="exit-demo" type="button" hidden>退出演示</button>
+        <button class="button" id="settings-button" type="button">群聊设置</button>
+      </div>
+    </header>
+
+    <div class="shell">
+      <section class="conversation" aria-labelledby="feed-title">
+        <header class="conversation-header">
+          <h2 id="feed-title">群消息</h2>
+          <span id="status" class="status" role="status">正在连接</span>
+        </header>
+        <div class="feed" id="group-feed">
+          <div class="empty" id="empty-state">
+            <div class="empty-mark" aria-hidden="true">@</div>
+            <h3 id="empty-title">把 Codex 对话加进群</h3>
+            <p id="empty-description">选择已有对话，指定一位组长，就可以在这里派活、等回复。</p>
+            <div class="actions" id="empty-actions">
+              <button class="button primary" id="setup-button" type="button">选择对话</button>
+              <button class="button" id="demo-button" type="button">试用演示</button>
+            </div>
+          </div>
+          <div class="messages" id="messages" role="log" aria-label="群消息"></div>
+        </div>
+        <form class="composer" id="message-form">
+          <p id="error-message" class="error" role="alert" hidden></p>
+          <label class="recipient" for="recipient">发给
+            <select id="recipient" disabled><option value="">组长</option></select>
+          </label>
+          <div id="writer-recovery" class="writer-recovery" hidden>
+            <p>以下原对话被占用。副本会带上原对话的历史，后续群消息会发到副本。</p>
+            <div id="writer-recovery-members"></div>
+          </div>
+          <div class="composer-controls">
+            <textarea id="message-text" rows="1" maxlength="4000" placeholder="输入任务或问题…" aria-label="消息" required></textarea>
+            <button class="button primary" id="send-button" type="submit" disabled>发送</button>
+          </div>
+        </form>
+      </section>
+      <aside class="sidebar" aria-labelledby="members-title">
+        <div class="sidebar-heading">
+          <h2 id="members-title">群成员</h2>
+          <span class="count" id="member-count">0 人</span>
+        </div>
+        <ul class="member-list" id="group-members"></ul>
+        <p class="subtext" id="members-empty">还没有成员</p>
+        <p class="screen-reader" id="member-activity-status" role="status"></p>
+      </aside>
+    </div>
+  </main>
+
+  <dialog id="room-config" aria-labelledby="settings-title">
+    <form class="settings" id="settings-form">
+      <div class="dialog-header">
+        <div>
+          <h2 id="settings-title">群聊设置</h2>
+          <p class="subtext">选择已有的 Codex 对话，再选出一位组长。</p>
+        </div>
+        <button class="button" id="close-settings" type="button" aria-label="关闭设置">×</button>
+      </div>
+      <label class="field" for="room-name">群名称
+        <input id="room-name" type="text" maxlength="80" placeholder="例如：网站改版" required>
+      </label>
+      <div>
+        <div class="dialog-header">
+          <span class="field">本机对话</span>
+          <button type="button" class="button mention" id="reload-threads">刷新</button>
+        </div>
+        <p class="subtext" id="thread-status" role="status">正在读取对话…</p>
+        <div id="thread-picker" class="thread-list" role="group" aria-label="本机对话"></div>
+      </div>
+      <p class="error" id="settings-error" role="alert" hidden></p>
+      <div class="settings-footer">
+        <button type="button" class="button" id="cancel-settings">取消</button>
+        <button type="submit" class="button primary" id="save-settings" disabled>保存群聊</button>
+      </div>
+    </form>
+  </dialog>
+  <!-- TEAM_CHAT_BRIDGE -->
+  <script>
+    const byId = id => document.getElementById(id)
+    const dialog = byId('room-config')
+    const messageForm = byId('message-form')
+    const messageBox = byId('message-text')
+    const sendButton = byId('send-button')
+    const recipient = byId('recipient')
+    const feed = byId('group-feed')
+    const clock = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit' })
+    let room = { name: '', demo: false, members: [], messages: [], busy: false }
+    let currentStateError = ''
+    let localError = ''
+    let connected = false
+    let pendingAction = null
+    let composing = false
+    let polling = false
+    let generation = 0
+    let memberSignature = null
+    let recoverySignature = null
+    let messageSignature = null
+    let available = []
+    let selected = new Set()
+    let leader = ''
+    let threadLoad = 0
+
+    async function call(action, args = {}) {
+      if (typeof window.teamChatCall === 'function') {
+        return await window.teamChatCall(action, args)
+      }
+      const response = await fetch(location.pathname, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Team-Chat': '1' },
+        body: JSON.stringify({ action, args })
+      })
+      const result = await response.json()
+      if (!response.ok || !result.ok) throw new Error(result.error || '群聊服务暂时无法使用。')
+      return result.value
+    }
+
+    function make(tag, className, text) {
+      const node = document.createElement(tag)
+      if (className) node.className = className
+      if (text != null) node.textContent = text
+      return node
+    }
+
+    function showError(id, text) {
+      const node = byId(id)
+      node.textContent = text
+      node.hidden = !text
+    }
+
+    function memberTitle(member) {
+      return member.title || '未命名对话'
+    }
+
+    function mention(memberId) {
+      recipient.value = memberId
+      messageBox.focus()
+    }
+
+    async function forkMember(memberId) {
+      if (!connected || room.busy || pendingAction) return
+      try {
+        await change('fork', { memberId })
+        messageBox.focus()
+      } catch (error) {
+        localError = error.message
+        render()
+      }
+    }
+
+    function renderMembers() {
+      const signature = JSON.stringify(room.members)
+      if (signature === memberSignature) return
+      memberSignature = signature
+      const previous = recipient.value
+      recipient.replaceChildren(new Option('组长', ''))
+      const list = byId('group-members')
+      list.replaceChildren()
+      byId('member-count').textContent = room.members.length + ' 人'
+      byId('members-empty').hidden = room.members.length > 0
+      for (const member of room.members) {
+        const title = memberTitle(member)
+        recipient.append(new Option(title, member.id))
+        const row = make('li', 'member')
+        row.dataset.role = member.role
+        row.dataset.memberId = member.id
+        const badge = make('span', 'avatar', Array.from(title)[0])
+        badge.setAttribute('aria-hidden', 'true')
+        const details = make('div', 'member-details')
+        const role = member.role === 'leader' ? '组长' : '成员'
+        const status = member.executionId ? ' · 协作副本' : member.writerBusy ? ' · 原对话占用中' : ''
+        const activity = make('span', 'member-thinking', '思考中')
+        activity.hidden = true
+        details.append(make('div', 'member-name', title), make('span', 'member-role', role + status), activity)
+        if (member.writerBusy && !member.executionId) {
+          const fork = make('button', 'button mention', '创建协作副本')
+          fork.type = 'button'
+          fork.title = '复制原对话的历史，之后的群任务发到副本。'
+          fork.addEventListener('click', () => void forkMember(member.id))
+          details.append(fork)
+        }
+        const button = make('button', 'button mention', '@')
+        button.type = 'button'
+        button.setAttribute('aria-label', '发消息给 ' + title)
+        button.addEventListener('click', () => mention(member.id))
+        row.append(badge, details, button)
+        list.append(row)
+      }
+      recipient.value = room.members.some(member => member.id === previous) ? previous : ''
+    }
+
+    function renderMemberActivity() {
+      const activeMember = room.members.find(member => member.id === room.activeMemberId)
+      for (const row of byId('group-members').children) {
+        row.querySelector('.member-thinking').hidden = row.dataset.memberId !== activeMember?.id
+      }
+      const status = byId('member-activity-status')
+      const text = activeMember ? `${memberTitle(activeMember)}：思考中` : '当前没有成员正在思考。'
+      if (status.textContent !== text) status.textContent = text
+    }
+
+    function renderWriterRecovery(disabled) {
+      const members = room.members.filter(member => member.writerBusy && !member.executionId)
+      const signature = JSON.stringify(members)
+      const list = byId('writer-recovery-members')
+      byId('writer-recovery').hidden = members.length === 0
+      if (signature !== recoverySignature) {
+        recoverySignature = signature
+        list.replaceChildren()
+        for (const member of members) {
+          const row = make('div', 'writer-recovery-row')
+          const role = member.role === 'leader' ? '组长' : '成员'
+          const name = make('span', '', role + ' · ' + memberTitle(member))
+          const button = make('button', 'button primary', '创建协作副本')
+          button.type = 'button'
+          button.addEventListener('click', () => void forkMember(member.id))
+          row.append(name, button)
+          list.append(row)
+        }
+      }
+      for (const button of list.querySelectorAll('button')) button.disabled = disabled
+    }
+
+    function renderMessages() {
+      const signature = JSON.stringify(room.messages)
+      if (signature === messageSignature) return
+      messageSignature = signature
+      const nearBottom = feed.scrollHeight - feed.scrollTop - feed.clientHeight < 72
+      const list = byId('messages')
+      list.replaceChildren()
+      const batch = document.createDocumentFragment()
+      for (const message of room.messages) {
+        const author = message.author || '群聊'
+        const row = make('article', 'message')
+        row.dataset.kind = message.kind || ''
+        const badge = make('span', 'avatar', Array.from(author)[0])
+        badge.setAttribute('aria-hidden', 'true')
+        const body = make('div')
+        const header = make('div', 'message-header')
+        header.append(make('span', 'author', author))
+        const date = new Date(message.createdAt ?? NaN)
+        if (!Number.isNaN(date.getTime())) {
+          const time = make('time', '', clock.format(date))
+          time.dateTime = date.toISOString()
+          header.append(time)
+        }
+        body.append(header, make('p', 'message-text', message.text))
+        row.append(badge, body)
+        batch.append(row)
+      }
+      list.append(batch)
+      if (nearBottom) feed.scrollTop = feed.scrollHeight
+    }
+
+    function render() {
+      const hasMembers = room.members.length > 0
+      const mutating = pendingAction !== null
+      const status = byId('status')
+      status.dataset.state = room.busy || mutating ? 'busy' : connected ? 'ready' : ''
+      status.textContent = room.busy || mutating ? '正在处理' : connected ? '已连接' : '服务未连接'
+      byId('room-title').textContent = room.name || '团队群聊'
+      byId('room-description').textContent = room.demo ? '演示群聊' : 'Codex 对话协作'
+      byId('empty-state').hidden = room.messages.length > 0
+      byId('empty-actions').hidden = hasMembers
+      byId('empty-title').textContent = hasMembers ? '发一条消息开始协作' : '把 Codex 对话加进群'
+      byId('empty-description').textContent = hasMembers
+        ? '消息默认发给组长，也可以点击成员旁的 @ 发给指定对话。'
+        : '选择已有对话，指定一位组长，就可以在这里派活、等回复。'
+      byId('demo-button').disabled = !connected || room.busy || mutating
+      byId('exit-demo').hidden = !room.demo
+      byId('exit-demo').disabled = !connected || room.busy || mutating
+      byId('settings-button').disabled = mutating || room.busy
+      byId('setup-button').disabled = mutating || room.busy
+      const disabled = !connected || !hasMembers || mutating || room.busy
+      recipient.disabled = disabled
+      sendButton.disabled = disabled || composing || !messageBox.value.trim()
+      showError('error-message', localError || currentStateError)
+      renderMembers()
+      renderMemberActivity()
+      renderWriterRecovery(disabled)
+      renderMessages()
+    }
+
+    function applyState(next) {
+      room = next.room
+      currentStateError = next.error || ''
+      connected = true
+      render()
+    }
+
+    async function refresh() {
+      if (polling || (pendingAction && pendingAction !== 'send') || document.visibilityState === 'hidden') return
+      polling = true
+      const baseline = generation
+      try {
+        const next = await call('state')
+        if (generation === baseline) applyState(next)
+      } catch (error) {
+        if (generation === baseline) {
+          connected = false
+          currentStateError = error.message
+          render()
+        }
+      } finally {
+        polling = false
+      }
+    }
+
+    async function change(action, args) {
+      if (pendingAction) return
+      pendingAction = action
+      generation++
+      localError = ''
+      render()
+      try {
+        applyState(await call(action, args))
+      } finally {
+        generation++
+        pendingAction = null
+        render()
+      }
+    }
+
+    function saveEnabled() {
+      byId('save-settings').disabled = !leader || selected.size < 2 || selected.size > 10 || !byId('room-name').value.trim()
+    }
+
+    function renderThreads() {
+      const list = byId('thread-picker')
+      list.replaceChildren()
+      for (const thread of available) {
+        const row = make('div', 'thread')
+        const pickLabel = make('label')
+        const pick = make('input')
+        pick.type = 'checkbox'
+        pick.checked = selected.has(thread.id)
+        pickLabel.append(pick, make('span', '', memberTitle(thread)))
+        const leadLabel = make('label')
+        const lead = make('input')
+        lead.type = 'radio'
+        lead.name = 'room-leader'
+        lead.checked = leader === thread.id
+        lead.setAttribute('aria-label', '设为组长：' + memberTitle(thread))
+        leadLabel.append(lead, '组长')
+        pick.addEventListener('change', () => {
+          if (pick.checked) selected.add(thread.id)
+          else selected.delete(thread.id)
+          if (!pick.checked && leader === thread.id) {
+            leader = ''
+            lead.checked = false
+          }
+          if (pick.checked && !leader) {
+            leader = thread.id
+            lead.checked = true
+          }
+          saveEnabled()
+        })
+        lead.addEventListener('change', () => {
+          leader = thread.id
+          selected.add(thread.id)
+          pick.checked = true
+          saveEnabled()
+        })
+        row.append(pickLabel, leadLabel)
+        list.append(row)
+      }
+      saveEnabled()
+    }
+
+    async function loadThreads() {
+      const sequence = ++threadLoad
+      const label = byId('thread-status')
+      byId('reload-threads').disabled = true
+      label.textContent = '正在读取对话…'
+      showError('settings-error', '')
+      try {
+        const result = await call('threads')
+        if (sequence !== threadLoad || !dialog.open) return
+        available = result.threads
+        const known = new Set(available.map(thread => thread.id))
+        for (const member of room.demo ? [] : room.members) {
+          if (!known.has(member.id)) {
+            available.push(member)
+            known.add(member.id)
+          }
+        }
+        selected = new Set([...selected].filter(id => known.has(id)))
+        if (!selected.has(leader)) leader = ''
+        label.textContent = available.length ? '选 2–10 条对话，点右边的圆圈设为组长。' : '暂时没有发现本机对话。'
+        renderThreads()
+      } catch (error) {
+        if (sequence === threadLoad && dialog.open) {
+          label.textContent = '暂时无法读取本机对话。'
+          showError('settings-error', error.message)
+        }
+      } finally {
+        if (sequence === threadLoad) byId('reload-threads').disabled = false
+      }
+    }
+
+    function openSettings() {
+      if (dialog.open) return
+      const members = room.demo ? [] : room.members
+      selected = new Set(members.map(member => member.id))
+      leader = members.find(member => member.role === 'leader')?.id || ''
+      available = members
+      byId('room-name').value = room.demo ? '' : room.name || ''
+      renderThreads()
+      dialog.showModal()
+      void loadThreads()
+    }
+
+    byId('settings-button').addEventListener('click', openSettings)
+    byId('setup-button').addEventListener('click', openSettings)
+    byId('reload-threads').addEventListener('click', () => void loadThreads())
+    byId('room-name').addEventListener('input', saveEnabled)
+    byId('close-settings').addEventListener('click', () => dialog.close())
+    byId('cancel-settings').addEventListener('click', () => dialog.close())
+    byId('settings-form').addEventListener('submit', async event => {
+      event.preventDefault()
+      if (byId('save-settings').disabled || pendingAction) return
+      const members = [...selected].map(id => ({ id, role: id === leader ? 'leader' : 'worker' }))
+      byId('save-settings').disabled = true
+      try {
+        await change('configure', { name: byId('room-name').value.trim(), members })
+        dialog.close()
+      } catch (error) {
+        showError('settings-error', error.message)
+        saveEnabled()
+      }
+    })
+
+    byId('demo-button').addEventListener('click', async () => {
+      try {
+        await change('demo')
+        messageBox.focus()
+      } catch (error) {
+        localError = error.message
+        render()
+      }
+    })
+
+    byId('exit-demo').addEventListener('click', async () => {
+      try {
+        await change('live')
+      } catch (error) {
+        localError = error.message
+        render()
+      }
+    })
+
+    messageBox.addEventListener('input', render)
+    messageBox.addEventListener('compositionstart', () => {
+      composing = true
+      render()
+    })
+    messageBox.addEventListener('compositionend', () => {
+      composing = false
+      render()
+    })
+    messageBox.addEventListener('keydown', event => {
+      if (event.key === 'Enter' && (event.ctrlKey || event.metaKey) && !composing && !event.isComposing && event.keyCode !== 229) {
+        event.preventDefault()
+        if (!sendButton.disabled) messageForm.requestSubmit()
+      }
+    })
+    messageForm.addEventListener('submit', async event => {
+      event.preventDefault()
+      const draft = messageBox.value
+      if (sendButton.disabled || !draft.trim()) return
+      const args = { text: draft.trim() }
+      if (recipient.value) args.targetId = recipient.value
+      messageBox.value = ''
+      messageBox.focus()
+      try {
+        await change('send', args)
+      } catch (error) {
+        if (!composing && !messageBox.value) messageBox.value = draft
+        localError = error.message
+        render()
+      }
+    })
+
+    document.addEventListener('visibilitychange', () => void refresh())
+    window.setInterval(() => void refresh(), 2200)
+    void refresh()
+  </script>
+</body>
+</html>
